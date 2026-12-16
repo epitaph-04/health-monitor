@@ -1,450 +1,316 @@
 use leptos::prelude::*;
-use leptos_router::hooks::use_navigate;
+use crate::types::{Alert, AlertLevel, CheckStatus, ResourceMetric, ServiceHealthCheckInfo};
+use crate::sse_provider::use_sse;
 use std::collections::HashMap;
-use chrono::Utc;
-use futures_util::StreamExt;
-use gloo::net::eventsource::futures::EventSource;
-use leptos::task::spawn_local;
-use log::{error, info};
-use crate::types::{Alert, AlertLevel, CheckStatus, ServiceHealthCheckInfo};
 
 #[component]
 pub fn Dashboard() -> impl IntoView {
-    let (is_connected, set_is_connected) = signal(false);
-    let (last_updated, set_last_updated) = signal(Utc::now());
-    let (services, set_services) = signal(HashMap::<String, RwSignal<ServiceHealthCheckInfo>>::new());
-    let (recent_alerts, set_recent_alerts) = signal(Vec::<Alert>::new());
-    let navigate = use_navigate();
+    let sse = use_sse();
 
     let stats = move || {
-        let s = services.get();
+        let s = sse.services.get();
         let total = s.len();
-        if total == 0 {
-            return (0, 0, 0, 100);
-        }
-        let mut healthy = 0;
-        let mut degraded = 0;
-        let mut unhealthy = 0;
+        if total == 0 { return (0usize, 0usize, 0usize, 0usize, 100usize, 0u128); }
+        let (mut healthy, mut degraded, mut unhealthy, mut unknown) = (0, 0, 0, 0);
+        let mut total_rt: u128 = 0;
         for service in s.values() {
-            match service.get().latest_status.status {
+            let info = service.get();
+            total_rt += info.latest_status.response_time;
+            match info.latest_status.status {
                 CheckStatus::Healthy => healthy += 1,
                 CheckStatus::Degraded => degraded += 1,
                 CheckStatus::Unhealthy => unhealthy += 1,
-                CheckStatus::Unknown => {}
+                CheckStatus::Unknown => unknown += 1,
             }
         }
         let score = if total > 0 { (healthy * 100) / total } else { 100 };
-        (healthy, degraded, unhealthy, score)
+        let avg_rt = if total > 0 { total_rt / total as u128 } else { 0 };
+        (healthy, degraded, unhealthy, unknown, score, avg_rt)
     };
 
-    let healthy_count = move || stats().0;
-    let degraded_count = move || stats().1;
-    let critical_count = move || stats().2;
-    let health_score = move || stats().3;
+    let stats_bar = move || view! { <StatsBar stats=Signal::derive(stats) total=Signal::derive(move || sse.services.get().len()) /> }.into_any();
+    let table = move || view! { <ServicesTable services=sse.services metrics=sse.metrics /> }.into_any();
+    let alerts_panel = move || view! { <AlertsPanel alerts=sse.alerts /> }.into_any();
 
-    Effect::new(move |_| {
-        let mut event_source = match EventSource::new("/api/events") {
-            Ok(es) => {
-                info!("SSE connection established.");
-                set_is_connected.set(true);
-                es
-            }
-            Err(e) => {
-                error!("Failed to connect to SSE endpoint: {:?}", e);
-                set_is_connected.set(false);
-                return;
-            }
-        };
-        let mut event_stream = match event_source.subscribe("sse") {
-            Ok(stream) => stream,
-            Err(e) => {
-                error!("Failed to subscribe to 'sse' event: {:?}", e);
-                return;
-            }
-        };
-        spawn_local(async move {
-            while let Some(Ok((_, msg))) = event_stream.next().await {
-                if let Some(data_str) = msg.data().as_string() {
-                    match serde_json::from_str::<ServiceHealthCheckInfo>(&data_str) {
-                        Ok(new_message) => {
-                            set_last_updated.set(Utc::now());
-                            let is_new_service = !services.with(|s| s.contains_key(&new_message.name));
+    view! {
+        <div>
+            {stats_bar}
+            <div class="grid grid-cols-1 xl:grid-cols-4 gap-4 mt-4">
+                <div class="xl:col-span-3">
+                    {table}
+                </div>
+                <div>
+                    {alerts_panel}
+                </div>
+            </div>
+        </div>
+    }
+}
 
-                            if !is_new_service {
-                                let old_status = services.with(|s| {
-                                    s.get(&new_message.name).unwrap().get().latest_status.status
-                                });
-                                if old_status != new_message.latest_status.status {
-                                    match new_message.latest_status.status {
-                                        CheckStatus::Degraded => {
-                                            set_recent_alerts.update(|alerts| {
-                                                alerts.insert(0, Alert {
-                                                    service_name: new_message.name.clone(),
-                                                    level: AlertLevel::Warning,
-                                                    message: new_message.latest_status.status_message.clone(),
-                                                    timestamp: Utc::now(),
-                                                    details: None,
-                                                });
-                                                alerts.truncate(5);
-                                            });
-                                        }
-                                        CheckStatus::Unhealthy => {
-                                            set_recent_alerts.update(|alerts| {
-                                                alerts.insert(0, Alert {
-                                                    service_name: new_message.name.clone(),
-                                                    level: AlertLevel::Critical,
-                                                    message: new_message.latest_status.status_message.clone(),
-                                                    timestamp: Utc::now(),
-                                                    details: None,
-                                                });
-                                                alerts.truncate(5);
-                                            });
-                                        }
-                                        _ => {}
-                                    }
-                                }
-                            }
+#[component]
+fn StatsBar(stats: Signal<(usize, usize, usize, usize, usize, u128)>, total: Signal<usize>) -> impl IntoView {
+    view! {
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {move || {
+                let (healthy, degraded, unhealthy, unknown, score, avg_rt) = stats.get();
+                let t = total.get();
+                view! {
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class="w-8 h-8 rounded-md bg-emerald-500/10 flex items-center justify-center">
+                            <span class="text-emerald-400 text-sm font-bold font-mono-num">{healthy}</span>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Healthy</div>
+                            <div class="text-xs text-slate-400 font-mono-num">{format!("{}/{}", healthy, t)}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class="w-8 h-8 rounded-md bg-amber-500/10 flex items-center justify-center">
+                            <span class="text-amber-400 text-sm font-bold font-mono-num">{degraded}</span>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Degraded</div>
+                            <div class="text-xs text-slate-400 font-mono-num">{format!("{}/{}", degraded, t)}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class="w-8 h-8 rounded-md bg-red-500/10 flex items-center justify-center">
+                            <span class="text-red-400 text-sm font-bold font-mono-num">{unhealthy}</span>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Critical</div>
+                            <div class="text-xs text-slate-400 font-mono-num">{format!("{}/{}", unhealthy, t)}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class="w-8 h-8 rounded-md bg-slate-500/10 flex items-center justify-center">
+                            <span class="text-slate-400 text-sm font-bold font-mono-num">{unknown}</span>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Unknown</div>
+                            <div class="text-xs text-slate-400 font-mono-num">{format!("{}/{}", unknown, t)}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class=move || {
+                            let color = if score >= 90 { "bg-emerald-500/10" } else if score >= 70 { "bg-amber-500/10" } else { "bg-red-500/10" };
+                            format!("w-8 h-8 rounded-md flex items-center justify-center {}", color)
+                        }>
+                            <span class=move || {
+                                let color = if score >= 90 { "text-emerald-400" } else if score >= 70 { "text-amber-400" } else { "text-red-400" };
+                                format!("text-xs font-bold font-mono-num {}", color)
+                            }>{move || format!("{}%", score)}</span>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Uptime</div>
+                            <div class="text-xs text-slate-400">Score</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 rounded-lg px-4 py-3" style="background: var(--surface-2)">
+                        <div class="w-8 h-8 rounded-md bg-accent-subtle flex items-center justify-center">
+                            <svg class="w-4 h-4 text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-slate-500 uppercase tracking-wider">Avg Latency</div>
+                            <div class="text-xs text-slate-300 font-mono-num">{format!("{}ms", avg_rt)}</div>
+                        </div>
+                    </div>
+                }.into_any()
+            }}
+        </div>
+    }
+}
 
-                            set_services.update(|s| {
-                                if let Some(service_signal) = s.get(&new_message.name) {
-                                    service_signal.set(new_message);
-                                } else {
-                                    s.insert(new_message.name.clone(), RwSignal::new(new_message));
-                                }
-                            });
-                        },
-                        Err(e) => {
-                            error!("Failed to deserialize message: {:?}, error: {}", data_str, e);
-                        }
-                    }
-                }
-            }
-            info!("SSE connection closed.");
-            event_source.close();
-            set_is_connected.set(false);
-        });
-    });
-
-    let get_status_color = |status: CheckStatus| match status {
-        CheckStatus::Healthy => "bg-green-400",
-        CheckStatus::Degraded => "bg-orange-400",
-        CheckStatus::Unhealthy => "bg-red-400",
-        _ => "bg-gray-400",
+#[component]
+fn ServicesTable(
+    services: ReadSignal<HashMap<String, RwSignal<ServiceHealthCheckInfo>>>,
+    metrics: ReadSignal<HashMap<String, ResourceMetric>>,
+) -> impl IntoView {
+    let status_dot = |status: CheckStatus| match status {
+        CheckStatus::Healthy => "bg-emerald-400",
+        CheckStatus::Degraded => "bg-amber-400",
+        CheckStatus::Unhealthy => "bg-red-500",
+        _ => "bg-slate-500",
     };
 
     view! {
-        <div class="min-h-screen bg-white-50 p-6 rounded-xl shadow-md">
-            <div class="bg-gray-700 shadow-sm border-b">
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div class="flex justify-between items-center py-6">
-                        <h1 class="text-3xl font-bold text-white-900">System Health Dashboard</h1>
-                        <div class="flex items-center space-x-4">
-                            <div class="flex items-center space-x-2">
-                                <div class=move || {
-                                    if is_connected.get() {
-                                        "w-3 h-3 rounded-full bg-green-400"
-                                    } else {
-                                        "w-3 h-3 rounded-full bg-red-400"
-                                    }
-
-                                }></div>
-                                <span class="text-sm text-white-600">
-                                    {move || {
-                                        if is_connected.get() {
-                                            "Connected"
-                                        } else {
-                                            "Disconnected"
-                                        }
-                                    }}
-                                </span>
-                            </div>
-                            <span class="text-sm text-white-500">
-                                Last updated: {move || last_updated.get().format("%H:%M:%S").to_string()}
-                            </span>
-                        </div>
-                    </div>
-                </div>
+        <div class="rounded-lg overflow-hidden" style="background: var(--surface-1); border: 1px solid var(--border-subtle)">
+            <div class="px-4 py-2.5 flex items-center justify-between" style="border-bottom: 1px solid var(--border-subtle)">
+                <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Key Services</span>
+                <a href="/services" class="text-[10px] text-accent hover:text-accent-hover transition-colors">
+                    {move || format!("View all {} \u{2192}", services.get().len())}
+                </a>
             </div>
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                    <div class="bg-gray-700 rounded-lg shadow p-6">
-                        <div class="flex items-center">
-                            <div class="flex-shrink-0">
-                                <div class="w-8 h-8 bg-green-100 rounded-md flex items-center justify-center">
-                                    <svg
-                                        class="w-5 h-5 text-green-600"
-                                        fill="currentColor"
-                                        viewBox="0 0 20 20"
-                                    >
-                                        <path
-                                            fill-rule="evenodd"
-                                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                                            clip-rule="evenodd"
-                                        ></path>
-                                    </svg>
-                                </div>
-                            </div>
-                            <div class="ml-5 w-0 flex-1">
-                                <dl>
-                                    <dt class="text-sm font-medium text-white-500 truncate">
-                                        Healthy Services
-                                    </dt>
-                                    <dd class="text-lg font-medium text-white-900">
-                                        {healthy_count}
-                                    </dd>
-                                </dl>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="bg-gray-700 rounded-lg shadow p-6">
-                        <div class="flex items-center">
-                            <div class="flex-shrink-0">
-                                <div class="w-8 h-8 bg-yellow-100 rounded-md flex items-center justify-center">
-                                    <svg
-                                        class="w-5 h-5 text-yellow-600"
-                                        fill="currentColor"
-                                        viewBox="0 0 20 20"
-                                    >
-                                        <path
-                                            fill-rule="evenodd"
-                                            d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z"
-                                            clip-rule="evenodd"
-                                        ></path>
-                                    </svg>
-                                </div>
-                            </div>
-                            <div class="ml-5 w-0 flex-1">
-                                <dl>
-                                    <dt class="text-sm font-medium text-white-500 truncate">
-                                        Degraded Services
-                                    </dt>
-                                    <dd class="text-lg font-medium text-white-900">
-                                        {degraded_count}
-                                    </dd>
-                                </dl>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="bg-gray-700 rounded-lg shadow p-6">
-                        <div class="flex items-center">
-                            <div class="flex-shrink-0">
-                                <div class="w-8 h-8 bg-red-100 rounded-md flex items-center justify-center">
-                                    <svg
-                                        class="w-5 h-5 text-red-600"
-                                        fill="currentColor"
-                                        viewBox="0 0 20 20"
-                                    >
-                                        <path
-                                            fill-rule="evenodd"
-                                            d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                                            clip-rule="evenodd"
-                                        ></path>
-                                    </svg>
-                                </div>
-                            </div>
-                            <div class="ml-5 w-0 flex-1">
-                                <dl>
-                                    <dt class="text-sm font-medium text-white-500 truncate">
-                                        Critical Services
-                                    </dt>
-                                    <dd class="text-lg font-medium text-white-900">
-                                        {critical_count}
-                                    </dd>
-                                </dl>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="bg-gray-700 rounded-lg shadow p-6">
-                        <div class="flex items-center">
-                            <div class="flex-shrink-0">
-                                <div class="w-8 h-8 bg-blue-100 rounded-md flex items-center justify-center">
-                                    <svg
-                                        class="w-5 h-5 text-blue-600"
-                                        fill="currentColor"
-                                        viewBox="0 0 20 20"
-                                    >
-                                        <path
-                                            fill-rule="evenodd"
-                                            d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-3a1 1 0 00-.867.5 1 1 0 11-1.731-1A3 3 0 0113 8a3.001 3.001 0 01-2 2.83V11a1 1 0 11-2 0v-1a1 1 0 011-1 1 1 0 100-2zm0 8a1 1 0 100-2 1 1 0 000 2z"
-                                            clip-rule="evenodd"
-                                        ></path>
-                                    </svg>
-                                </div>
-                            </div>
-                            <div class="ml-5 w-0 flex-1">
-                                <dl>
-                                    <dt class="text-sm font-medium text-white-500 truncate">
-                                        Overall Health Score
-                                    </dt>
-                                    <dd class="text-lg font-medium text-white-900">
-                                        {move || format!("{}%", health_score())}
-                                    </dd>
-                                </dl>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div class="lg:col-span-2">
-                        <div class="bg-gray-700 shadow rounded-lg">
-                            <div class="px-6 py-4 border-b border-white-200">
-                                <h3 class="text-lg font-medium text-white-900">Services Status</h3>
-                            </div>
-                            <div class="divide-y divide-white-200">
-                                <For
-                                    each=move || services.get().into_iter().take(10)
-                                    key=|service| service.0.clone()
-                                    children=move |(_, service)| {
-                                        view! {
-                                            <div
-                                                class="px-6 py-4 hover:bg-white-50 cursor-pointer"
-                                                on:click=move |_| {}
-                                            >
-                                                <div class="flex items-center justify-between">
-                                                    <div class="flex items-center">
-                                                        <div class="flex-shrink-0">
-                                                            <div class=move || {
-                                                                format!(
-                                                                    "w-3 h-3 rounded-full {}",
-                                                                    get_status_color(service.get().latest_status.status),
-                                                                )
-                                                            }></div>
-                                                        </div>
-                                                        <div class="ml-4">
-                                                            <p class="text-sm font-medium text-white-900">
-                                                                {service.get().name}
-                                                            </p>
-                                                            <p class="text-sm text-white-500">
-                                                                {format!("{:?}", service.get().service_type)}
-                                                            </p>
-                                                        </div>
-                                                    </div>
-                                                    <div class="text-right">
-                                                        <p class="text-sm font-medium text-white-900">
-                                                            {move || {
-                                                                format!("{} ms", service.get().latest_status.response_time)
-                                                            }}
-                                                        </p>
-                                                        <p class="text-sm text-white-500">
-                                                            {move || {
-                                                                service
-                                                                    .get()
-                                                                    .latest_status
-                                                                    .timestamp
-                                                                    .format("%H:%M:%S")
-                                                                    .to_string()
-                                                            }}
-                                                        </p>
-                                                    </div>
-                                                </div>
+            <div class="max-h-[520px] overflow-y-auto">
+                <table class="w-full">
+                    <thead class="sticky top-0 z-10" style="background: var(--surface-1)">
+                        <tr class="text-[10px] text-slate-600 uppercase tracking-wider" style="border-bottom: 1px solid var(--border-subtle)">
+                            <th class="text-left px-4 py-2 font-medium">Service</th>
+                            <th class="text-left px-4 py-2 font-medium">Group</th>
+                            <th class="text-right px-4 py-2 font-medium">Response</th>
+                            <th class="text-right px-4 py-2 font-medium">CPU</th>
+                            <th class="text-right px-4 py-2 font-medium">Memory</th>
+                            <th class="text-right px-4 py-2 font-medium">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <For
+                            each=move || {
+                                let key_services = ["main-api", "sales-service", "identity-service", "portal-web", "mongodb", "keycloak"];
+                                let all = services.get();
+                                let mut filtered: Vec<_> = all.into_iter()
+                                    .filter(|(name, _)| key_services.contains(&name.as_str()))
+                                    .collect();
+                                filtered.sort_by(|a, b| {
+                                    let a_idx = key_services.iter().position(|&k| k == a.0).unwrap_or(99);
+                                    let b_idx = key_services.iter().position(|&k| k == b.0).unwrap_or(99);
+                                    a_idx.cmp(&b_idx)
+                                });
+                                filtered
+                            }
+                            key=|s| s.0.clone()
+                            children=move |(_, service)| {
+                                view! {
+                                    <tr class="hover:bg-slate-800/30 transition-colors text-sm cursor-pointer" style="border-bottom: 1px solid rgba(148,163,184,0.04)" on:click=move |_| {
+                                        let name = service.get().name;
+                                        let window = web_sys::window().unwrap();
+                                        let _ = window.location().set_href(&format!("/services/{}", name));
+                                    }>
+                                        <td class="px-4 py-2">
+                                            <div class="flex items-center gap-2">
+                                                <div class=move || format!("w-1.5 h-1.5 rounded-full flex-shrink-0 {}", status_dot(service.get().latest_status.status))></div>
+                                                <span class="text-slate-200 font-medium text-xs">{move || service.get().name}</span>
+                                                <span class="text-[10px] text-slate-600">{move || service.get().service_type.to_string()}</span>
                                             </div>
-                                        }
-                                    }
-                                />
-                            </div>
-                            <div class="px-6 py-3 border-t border-white-200">
-                                <a
-                                    href="/services"
-                                    class="text-sm font-medium text-blue-600 hover:text-blue-500"
-                                >
-                                    "View all services →"
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="space-y-6">
-                        <div class="bg-gray-700 shadow rounded-lg">
-                            <div class="px-6 py-4 border-b border-white-200">
-                                <h3 class="text-lg font-medium text-white-900">Quick Actions</h3>
-                            </div>
-                            <div class="px-6 py-4 space-y-3">
-                                <button
-                                    on:click={
-                                        let navigate = navigate.clone();
-                                        move |_| {
-                                            navigate("/analytics", Default::default());
-                                        }
-                                    }
-                                    class="w-full flex items-center justify-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-gray bg-blue-600 hover:bg-blue-700 transform hover:scale-105 transition-transform"
-                                >
-                                    View Analytics
-                                </button>
-                                <button
-                                    on:click={
-                                        let navigate = navigate.clone();
-                                        move |_| {
-                                            navigate("/alerts", Default::default());
-                                        }
-                                    }
-                                    class="w-full flex items-center justify-center px-4 py-2 border border-white-300 text-sm font-medium rounded-md text-white-700 bg-gray hover:bg-white-50 transform hover:scale-105 transition-transform"
-                                >
-                                    Manage Alerts
-                                </button>
-                                <button
-                                    on:click={
-                                        let navigate = navigate.clone();
-                                        move |_| {
-                                            navigate("/dependencies", Default::default());
-                                        }
-                                    }
-                                    class="w-full flex items-center justify-center px-4 py-2 border border-white-300 text-sm font-medium rounded-md text-white-700 bg-gray hover:bg-white-50 transform hover:scale-105 transition-transform"
-                                >
-                                    View Dependencies
-                                </button>
-                            </div>
-                        </div>
-                        <div class="bg-gray-700 shadow rounded-lg">
-                            <div class="px-6 py-4 border-b border-white-200">
-                                <h3 class="text-lg font-medium text-white-900">Recent Alerts</h3>
-                            </div>
-                            <div class="px-6 py-4">
-                                {move || {
-                                    let get_alert_color = |level: AlertLevel| match level {
-                                        AlertLevel::Critical => "bg-red-700",
-                                        AlertLevel::Error => "bg-red-500",
-                                        AlertLevel::Warning => "bg-orange-400",
-                                        AlertLevel::Info => "bg-blue-400",
-                                    };
-                                    if recent_alerts.with(|alerts| alerts.is_empty()) {
-                                        view! {
-                                            <p class="text-sm text-white-500">"No recent alerts"</p>
-                                        }
-                                            .into_any()
-                                    } else {
-                                        view! {
-                                            <For
-                                                each=move || recent_alerts.get().into_iter().take(5)
-                                                key=|alert| alert.timestamp.to_string()
-                                                children=move |alert| {
-                                                    view! {
-                                                        <div class="flex items-start space-x-3 p-2">
-                                                            <div class="flex-shrink-0">
-                                                                <div class=format!(
-                                                                    "w-2 h-2 rounded-full {} mt-2",
-                                                                    get_alert_color(alert.level),
-                                                                )></div>
-                                                            </div>
-                                                            <div class="min-w-0 flex-1">
-                                                                <p class="text-sm font-medium text-white-900">
-                                                                    {alert.service_name}
-                                                                </p>
-                                                                <p class="text-sm text-white-500">{alert.message}</p>
-                                                                <p class="text-xs text-white-400">
-                                                                    {alert.timestamp.format("%H:%M:%S").to_string()}
-                                                                </p>
-                                                            </div>
-                                                        </div>
+                                        </td>
+                                        <td class="px-4 py-2">
+                                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-500">{move || service.get().group.unwrap_or_default()}</span>
+                                        </td>
+                                        <td class="px-4 py-2 text-right">
+                                            <span class="text-xs font-mono-num text-slate-300">{move || format!("{}ms", service.get().latest_status.response_time)}</span>
+                                        </td>
+                                        <td class="px-4 py-2 text-right">
+                                            <span class="text-[10px] font-mono-num text-slate-400">{move || {
+                                                let name = service.get().name;
+                                                metrics.with(|m| m.get(&name).map(|r| format!("{:.1}%", r.cpu_percent)).unwrap_or_else(|| "-".to_string()))
+                                            }}</span>
+                                        </td>
+                                        <td class="px-4 py-2 text-right">
+                                            <span class="text-[10px] font-mono-num text-slate-400">{move || {
+                                                let name = service.get().name;
+                                                metrics.with(|m| m.get(&name).map(|r| {
+                                                    let mb = r.memory_bytes as f64 / 1_048_576.0;
+                                                    if r.memory_limit_bytes > 0 {
+                                                        let limit_mb = r.memory_limit_bytes as f64 / 1_048_576.0;
+                                                        let pct = (r.memory_bytes as f64 / r.memory_limit_bytes as f64) * 100.0;
+                                                        format!("{:.0}/{:.0}M ({:.0}%)", mb, limit_mb, pct)
+                                                    } else {
+                                                        format!("{:.0}M", mb)
                                                     }
-                                                }
-                                            />
-                                        }
-                                            .into_any()
-                                    }
-                                }}
+                                                }).unwrap_or_else(|| "-".to_string()))
+                                            }}</span>
+                                        </td>
+                                        <td class="px-4 py-2 text-right">
+                                            <span class=move || {
+                                                let s = service.get().latest_status.status;
+                                                let color = match s {
+                                                    CheckStatus::Healthy => "text-emerald-400",
+                                                    CheckStatus::Degraded => "text-amber-400",
+                                                    CheckStatus::Unhealthy => "text-red-400",
+                                                    CheckStatus::Unknown => "text-slate-500",
+                                                };
+                                                format!("text-[10px] font-medium uppercase {}", color)
+                                            }>{move || service.get().latest_status.status.to_string()}</span>
+                                        </td>
+                                    </tr>
+                                }.into_any()
+                            }
+                        />
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn AlertsPanel(alerts: ReadSignal<Vec<Alert>>) -> impl IntoView {
+    let dot = |level: AlertLevel| match level {
+        AlertLevel::Critical => "bg-red-500",
+        AlertLevel::Error => "bg-red-400",
+        AlertLevel::Warning => "bg-amber-400",
+        AlertLevel::Info => "bg-sky-400",
+    };
+    let label = |level: AlertLevel| match level {
+        AlertLevel::Critical => "CRIT",
+        AlertLevel::Error => "ERR",
+        AlertLevel::Warning => "WARN",
+        AlertLevel::Info => "INFO",
+    };
+    let label_color = |level: AlertLevel| match level {
+        AlertLevel::Critical => "text-red-400",
+        AlertLevel::Error => "text-red-300",
+        AlertLevel::Warning => "text-amber-300",
+        AlertLevel::Info => "text-sky-300",
+    };
+
+    view! {
+        <div class="rounded-lg overflow-hidden" style="background: var(--surface-1); border: 1px solid var(--border-subtle)">
+            <div class="px-4 py-2.5 flex items-center justify-between" style="border-bottom: 1px solid var(--border-subtle)">
+                <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Alerts</span>
+                <a href="/alerts" class="text-[10px] text-accent hover:text-accent-hover transition-colors">
+                    {move || format!("All {} \u{2192}", alerts.with(|a| a.len()))}
+                </a>
+            </div>
+            <div class="max-h-[520px] overflow-y-auto">
+                {move || {
+                    if alerts.with(|a| a.is_empty()) {
+                        view! {
+                            <div class="px-4 py-8 text-center">
+                                <div class="text-emerald-500/30 mb-1">
+                                    <svg class="w-6 h-6 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                </div>
+                                <p class="text-[11px] text-slate-600">All clear</p>
                             </div>
-                        </div>
-                    </div>
-                </div>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <For
+                                each=move || {
+                                    let mut sorted = alerts.get();
+                                    sorted.sort_by_key(|a| match a.level {
+                                        AlertLevel::Critical => 0,
+                                        AlertLevel::Error => 1,
+                                        AlertLevel::Warning => 2,
+                                        AlertLevel::Info => 3,
+                                    });
+                                    sorted.into_iter().take(5).collect::<Vec<_>>().into_iter()
+                                }
+                                key=|a| format!("{}-{}", a.service_name, a.timestamp.timestamp_millis())
+                                children=move |alert| {
+                                    let d = dot(alert.level);
+                                    let l = label(alert.level);
+                                    let lc = label_color(alert.level);
+                                    view! {
+                                        <div class="px-3 py-2 hover:bg-slate-800/30 transition-colors" style="border-bottom: 1px solid rgba(148,163,184,0.04)">
+                                            <div class="flex items-center gap-2">
+                                                <div class=format!("w-1 h-1 rounded-full flex-shrink-0 {}", d)></div>
+                                                <span class=format!("text-[9px] font-bold font-mono-num {}", lc)>{l}</span>
+                                                <span class="text-[11px] text-slate-300 truncate flex-1">{alert.service_name.clone()}</span>
+                                                <span class="text-[9px] font-mono-num text-slate-600 flex-shrink-0">{alert.timestamp.format("%H:%M:%S").to_string()}</span>
+                                            </div>
+                                            <p class="text-[10px] text-slate-600 truncate ml-5 mt-0.5">{alert.message.clone()}</p>
+                                        </div>
+                                    }
+                                }
+                            />
+                        }.into_any()
+                    }
+                }}
             </div>
         </div>
     }

@@ -1,13 +1,106 @@
 @import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+/* ─── Design Tokens ─── */
+:root {
+    --surface-0: #0e0e12;
+    --surface-1: #141419;
+    --surface-2: #1a1a22;
+    --surface-3: #22222d;
+    --surface-4: #2c2c3a;
+    --border: #26263a;
+    --border-subtle: rgba(148, 148, 184, 0.07);
+
+    --text-primary: #eaeaf0;
+    --text-secondary: #9494a8;
+    --text-muted: #5e5e72;
+
+    --accent: #7c3aed;
+    --accent-hover: #8b5cf6;
+    --accent-glow: rgba(124, 58, 237, 0.12);
+
+    --status-healthy: #22c55e;
+    --status-degraded: #f59e0b;
+    --status-unhealthy: #ef4444;
+    --status-unknown: #64748b;
+}
 
 body {
-    font-family: 'Inter', sans-serif;
-    background-color: #0f172a; /* bg-slate-900 */
-    color: #f1f5f9; /* text-slate-100 */
+    font-family: 'DM Sans', system-ui, sans-serif;
+    background-color: var(--surface-0);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
 }
-/* Ensure icons are vertically aligned with text */
+
+/* ─── Utility Classes ─── */
+.font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ─── Accent Utilities (change only here to retheme) ─── */
+.text-accent { color: var(--accent); }
+.text-accent-hover { color: var(--accent-hover); }
+.bg-accent { background-color: var(--accent); }
+.bg-accent-subtle { background-color: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bg-accent-muted { background-color: color-mix(in srgb, var(--accent) 20%, transparent); }
+.border-accent { border-color: var(--accent); }
+.border-accent-subtle { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.ring-accent { --tw-ring-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+
 .icon-text-align {
     display: inline-flex;
     align-items: center;
-    vertical-align: middle; /* Helps with alignment in some contexts */
+    vertical-align: middle;
 }
+
+/* ─── Status Glow ─── */
+.glow-healthy { box-shadow: 0 0 12px rgba(34, 197, 94, 0.15); }
+.glow-degraded { box-shadow: 0 0 12px rgba(245, 158, 11, 0.15); }
+.glow-unhealthy { box-shadow: 0 0 12px rgba(239, 68, 68, 0.2); }
+
+/* ─── Live Indicator ─── */
+@keyframes live-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.5); }
+}
+.live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-healthy);
+    position: relative;
+}
+.live-dot::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    background: var(--status-healthy);
+    opacity: 0.3;
+    animation: live-pulse 2s ease-in-out infinite;
+}
+
+/* ─── Nav Active Indicator ─── */
+.nav-active {
+    position: relative;
+    color: var(--text-primary);
+}
+.nav-active::after {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 60%;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 1px;
+}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface-4); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }

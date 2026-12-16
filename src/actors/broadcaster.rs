@@ -1,6 +1,8 @@
 #[cfg(feature = "ssr")]
 pub mod broadcast_actor {
-    use crate::types::{ServiceType};
+    use crate::types::ServiceType;
+    use crate::types::DependencyEntry;
+    use crate::actors::storage_actor::storage::{StorageActor, StoreCheckResult};
     use actix::prelude::*;
     use log::info;
     use serde::{Deserialize, Serialize};
@@ -16,15 +18,22 @@ pub mod broadcast_actor {
         pub interval_seconds: u64,
         pub latest_status: HealthCheckStatus,
         pub historic_status: Vec<HealthCheckStatus>,
+        #[serde(default)]
+        pub group: Option<String>,
+        #[serde(default)]
+        pub depends_on: Vec<String>,
+        #[serde(default)]
+        pub dependencies: Vec<DependencyEntry>,
     }
 
     pub struct BroadcastActor {
-        sender: broadcast::Sender<HealthCheckInfo>
+        sender: broadcast::Sender<HealthCheckInfo>,
+        storage: Option<Addr<StorageActor>>,
     }
-    
+
     impl BroadcastActor {
-        pub fn new(sender: broadcast::Sender<HealthCheckInfo>) -> Self {
-            BroadcastActor { sender }
+        pub fn new(sender: broadcast::Sender<HealthCheckInfo>, storage: Option<Addr<StorageActor>>) -> Self {
+            BroadcastActor { sender, storage }
         }
     }
 
@@ -32,7 +41,7 @@ pub mod broadcast_actor {
         type Context = Context<Self>;
 
         fn started(&mut self, _ctx: &mut Self::Context) {
-            info!("Broadcast actor started");
+            info!("Broadcast actor started (storage={})", self.storage.is_some());
         }
 
         fn stopped(&mut self, _ctx: &mut Self::Context) {
@@ -44,6 +53,9 @@ pub mod broadcast_actor {
         type Result = ();
 
         fn handle(&mut self, msg: HealthCheckInfo, _ctx: &mut Context<Self>) -> Self::Result {
+            if let Some(ref storage) = self.storage {
+                storage.do_send(StoreCheckResult(msg.clone()));
+            }
             self.sender.send(msg).ok();
         }
     }

@@ -1,72 +1,75 @@
-use std::collections::HashMap;
-use futures_util::StreamExt;
-use gloo::net::eventsource::futures::EventSource;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
-use log::{error, info};
 use crate::components::service_card::ServiceCard;
-use crate::types::ServiceHealthCheckInfo;
+use crate::sse_provider::use_sse;
 
 #[component]
 pub fn Services() -> impl IntoView {
-    let (servicesMap, setServicesMap) = signal(HashMap::<String, RwSignal<ServiceHealthCheckInfo>>::new());
-    Effect::new(move |_| {
-        let mut event_source = match EventSource::new("/api/events") {
-            Ok(es) => {
-                info!("SSE connection established.");
-                es
-            }
-            Err(e) => {
-                error!("Failed to connect to SSE endpoint: {:?}", e);
-                return;
-            }
-        };
-        let mut event_stream = match event_source.subscribe("sse") {
-            Ok(stream) => stream,
-            Err(e) => {
-                error!("Failed to subscribe to 'sse' event: {:?}", e);
-                return;
-            }
-        };
-        spawn_local(async move {
-            while let Some(Ok((_, msg))) = event_stream.next().await {
-                if let Some(data_str) = msg.data().as_string() {
-                    match serde_json::from_str::<ServiceHealthCheckInfo>(&data_str) {
-                        Ok(new_message) => {
-                            setServicesMap.update(|s| {
-                                if let Some(service_signal) = s.get(&new_message.name) {
-                                    *service_signal.write() = new_message;
-                                } else {
-                                    s.insert(new_message.name.clone(), RwSignal::new(new_message));
-                                }
-                            });
-                        },
-                        Err(e) => {
-                            error!("Failed to deserialize message: {:?}, error: {}", data_str, e);
-                        }
-                    }
-                }
-            }
-            info!("SSE connection closed.");
-            event_source.close();
-        });
-    });
+    let sse = use_sse();
+    let (filter_group, set_filter_group) = signal(String::from("all"));
+
+    let available_groups = move || {
+        let s = sse.services.get();
+        let mut groups: Vec<String> = s.values()
+            .map(|v| v.get().group.clone().unwrap_or_else(|| "other".to_string()))
+            .collect::<std::collections::HashSet<_>>()
+            .into_iter()
+            .collect();
+        groups.sort();
+        groups
+    };
+
+    let filtered_services = move || {
+        let f = filter_group.get();
+        sse.services.get().into_iter().filter(|(_, v)| {
+            if f == "all" { return true; }
+            v.get().group.as_deref().unwrap_or("other") == f
+        }).collect::<Vec<_>>()
+    };
+
+    let pill = move |key: &str| {
+        let f = filter_group.get();
+        if f == key {
+            "px-2.5 py-1 rounded-full text-[10px] font-medium bg-accent-muted text-accent ring-1 ring-accent capitalize"
+        } else {
+            "px-2.5 py-1 rounded-full text-[10px] font-medium text-slate-500 hover:text-slate-400 capitalize"
+        }
+    };
+
     view! {
-        <div class="mb-6">
-            <h1 class="text-2xl font-bold text-slate-100 mb-2">Service Dashboard</h1>
-            <p class="text-slate-400">Overview of all monitored services</p>
-        </div>
-        <div
-            id="dashboardView"
-            class="view-content grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6"
-        >
-            <For
-                each=move || servicesMap.get()
-                key=|state| state.0.clone()
-                children=move |(_, val)| {
-                    view! { <ServiceCard info=val /> }
-                }
-            />
+        <div>
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button
+                        on:click=move |_| set_filter_group.set("all".to_string())
+                        class=move || pill("all")
+                    >"All"</button>
+                    <For
+                        each=available_groups
+                        key=|g| g.clone()
+                        children=move |group| {
+                            let gc = group.clone();
+                            let gd = group.clone();
+                            view! {
+                                <button
+                                    on:click=move |_| set_filter_group.set(gc.clone())
+                                    class=move || pill(&group)
+                                >{gd}</button>
+                            }
+                        }
+                    />
+                </div>
+                <span class="text-[10px] text-slate-600 font-mono-num">{move || format!("{} services", sse.services.get().len())}</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                <For
+                    each=filtered_services
+                    key=|state| state.0.clone()
+                    children=move |(_, val)| {
+                        view! { <ServiceCard info=val /> }.into_any()
+                    }
+                />
+            </div>
         </div>
     }
 }

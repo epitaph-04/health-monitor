@@ -1,6 +1,6 @@
 [package]
-name = "health-check"
-version = "0.1.0"
+name = "rxmonitor"
+version = "1.0.10"
 edition = "2021"
 
 [lib]
@@ -8,38 +8,55 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
-toml = { version = "0.8" }
+toml = { version = "1.1" }
+config = { version = "0.15", optional = true, features = ["toml"] }
+# Actix actor framework (NOT actix-web)
 actix = { version = "0.13.5", optional = true }
-actix-files = { version = "0.6", optional = true }
-actix-web = { version = "4", optional = true, features = ["macros"] }
-actix-rt = { version = "2.10.0", optional = true }
-actix-web-lab = { version = "0.24.1", optional = true }
+actix-rt = { version = "2.11", optional = true }
+# Axum HTTP server
+axum = { version = "0.8", optional = true }
+tower = { version = "0.5", optional = true }
+tower-http = { version = "0.6", optional = true, features = ["fs", "compression-gzip"] }
 console_error_panic_hook = "0.1"
-leptos = { version = "0.8.2" }
-leptos_meta = { version = "0.8.2" }
-leptos_actix = { version = "0.8.2", optional = true }
-leptos_router = { version = "0.8.2" }
-wasm-bindgen = "=0.2.100"
-anyhow = { version = "1.0.98" }
-log = "0.4.27"
-env_logger = "0.11.8"
-reqwest = { version = "0.12.20", optional = true }
-async-trait = { version = "0.1.88", optional = true }
-chrono = { version = "0.4.41", features = ["serde"] }
-tokio = { version = "1.45.1", features = ["rt", "rt-multi-thread", "time", "sync"], optional = true }
-tokio-stream = { version = "0.1.17", optional = true, features = ["sync"] }
+leptos = { version = "0.8" }
+leptos_meta = { version = "0.8" }
+leptos_axum = { version = "0.8", optional = true }
+leptos_router = { version = "0.8" }
+wasm-bindgen = "0.2"
+anyhow = { version = "1.0" }
+log = "0.4"
+env_logger = "0.11"
+reqwest = { version = "0.12", optional = true, features = ["json"] }
+async-trait = { version = "0.1", optional = true }
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "net", "signal"], optional = true }
+tokio-stream = { version = "0.1", optional = true, features = ["sync"] }
 futures-util = { version = "0.3" }
-serde_json = "1.0.140"
-gloo = { version = "0.11.0", features = ["net"] }
-console_log = { version = "1.0.0", optional = true, features = ["color", "wasm-bindgen"] }
+serde_json = "1.0"
+gloo = { version = "0.11", features = ["net"] }
+console_log = { version = "1.0", optional = true, features = ["color", "wasm-bindgen"] }
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement", "Document", "Window", "Element"] }
+datafusion = { version = "53", optional = true, default-features = false, features = ["parquet", "sql"] }
+bollard = { version = "0.20", optional = true }
+kube = { version = "3.1", optional = true, features = ["client", "rustls-tls"] }
+k8s-openapi = { version = "0.27", optional = true, features = ["v1_31"] }
+http = { version = "1", optional = true }
+openidconnect = { version = "4", optional = true }
+jsonwebtoken = { version = "10", optional = true, features = ["rust_crypto"] }
+axum-extra = { version = "0.10", optional = true, features = ["cookie"] }
+rand = { version = "0.9", optional = true }
+url = { version = "2", optional = true }
+time = { version = "0.3", optional = true }
 
 [features]
 csr = ["leptos/csr", "dep:console_log"]
 hydrate = ["leptos/hydrate"]
 ssr = [
-  "dep:actix-files",
-  "dep:actix-web",
-  "dep:leptos_actix",
+  "dep:axum",
+  "dep:tower",
+  "dep:tower-http",
+  "dep:leptos_axum",
   "leptos/ssr",
   "leptos_meta/ssr",
   "leptos_router/ssr",
@@ -47,68 +64,46 @@ ssr = [
   "dep:tokio-stream",
   "dep:actix",
   "dep:actix-rt",
-  "dep:actix-web-lab",
   "dep:reqwest",
   "dep:async-trait",
+  "dep:datafusion",
+  "dep:bollard",
+  "dep:kube",
+  "dep:k8s-openapi",
+  "dep:http",
+  "dep:openidconnect",
+  "dep:jsonwebtoken",
+  "dep:axum-extra",
+  "dep:rand",
+  "dep:url",
+  "dep:time",
+  "dep:config",
 ]
+
+# Server binary release profile — optimize for size
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
 
 # Defines a size-optimized profile for the WASM bundle in release mode
 [profile.wasm-release]
 inherits = "release"
-opt-level = 'z'
-lto = true
-codegen-units = 1
 panic = "abort"
 
 [package.metadata.leptos]
-# The name used by wasm-bindgen/cargo-leptos for the JS/WASM bundle. Defaults to the crate name
-output-name = "health-check"
-# The site root folder is where cargo-leptos generate all output. WARNING: all content of this folder will be erased on a rebuild. Use it in your server setup.
+output-name = "rxmonitor"
 site-root = "target/site"
-# The site-root relative folder where all compiled output (JS, WASM and CSS) is written
-# Defaults to pkg
 site-pkg-dir = "pkg"
-# [Optional] The source CSS file. If it ends with .sass or .scss then it will be compiled by dart-sass into CSS. The CSS is optimized by Lightning CSS before being written to <site-root>/<site-pkg>/app.css
 style-file = "style/main.css"
-# Assets source dir. All files found here will be copied and synchronized to site-root.
-# The assets-dir cannot have a sub directory with the same name/path as site-pkg-dir.
-#
-# Optional. Env: LEPTOS_ASSETS_DIR.
 assets-dir = "assets"
-# The IP and port (ex: 127.0.0.1:3000) where the server serves the content. Use it in your server setup.
 site-addr = "127.0.0.1:3000"
-# The port to use for automatic reload monitoring
 reload-port = 3001
-# [Optional] Command to use when running end2end tests. It will run in the end2end dir.
-#   [Windows] for non-WSL use "npx.cmd playwright test"
-#   This binary name can be checked in Powershell with Get-Command npx
 end2end-cmd = "bunx playwright test"
 end2end-dir = "end2end"
-#  The browserlist query used for optimizing the CSS.
 browserquery = "defaults"
-# The environment Leptos will run in, usually either "DEV" or "PROD"
-env = "DEV"
-# The features to use when compiling the bin target
-#
-# Optional. Can be over-ridden with the command line parameter --bin-features
 bin-features = ["ssr"]
-
-# If the --no-default-features flag should be used when compiling the bin target
-#
-# Optional. Defaults to false.
 bin-default-features = false
-
-# The features to use when compiling the lib target
-#
-# Optional. Can be over-ridden with the command line parameter --lib-features
 lib-features = ["hydrate"]
-
-# If the --no-default-features flag should be used when compiling the lib target
-#
-# Optional. Defaults to false.
 lib-default-features = false
-
-# The profile to use for the lib target when compiling for release
-#
-# Optional. Defaults to "release".
 lib-profile-release = "wasm-release"

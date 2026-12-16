@@ -6,18 +6,66 @@
   <component name="CargoProjects">
     <cargoProject FILE="$PROJECT_DIR$/Cargo.toml">
       <package file="$PROJECT_DIR$">
-        <enabledFeature name="default" />
-        <enabledFeature name="hydrate" />
-        <enabledFeature name="ssr" />
+        <feature name="default" enabled="true" />
+        <feature name="hydrate" enabled="true" />
+        <feature name="ssr" enabled="true" />
       </package>
     </cargoProject>
   </component>
   <component name="ChangeListManager">
     <list default="true" id="5e90b0a4-4ea0-4d46-95ce-aec394f24b8e" name="Changes" comment="temp commit">
-      <change afterPath="$PROJECT_DIR$/doc/Screenshot 2025-07-08 at 22.24.01.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Dockerfile" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/actors/metrics_actor.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/actors/storage_actor.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/actors/webhook_actor.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/auth/config.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/auth/handlers.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/auth/middleware.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/auth/mod.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/components/chart.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/components/user_menu.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/sse_provider.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/types/auth.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/views/service_detail.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/LICENSE" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/bun.lock" beforeDir="false" afterPath="$PROJECT_DIR$/bun.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/config.toml" beforeDir="false" afterPath="$PROJECT_DIR$/config.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/doc/Screenshot 2025-07-05 at 22.26.53.png" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/doc/Screenshot 2025-07-05 at 22.29.58.png" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/doc/Screenshot 2025-07-08 at 22.24.01.png" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/doc/analytics.html" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/doc/dashboard.html" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/end2end/package.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/end2end/playwright.config.ts" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/end2end/tests/example.spec.ts" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/end2end/tsconfig.json" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/actors/broadcaster.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/actors/broadcaster.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/actors/health_check_actor.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/actors/health_check_actor.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/actors/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/actors/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/api.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/api.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/app.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/app.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/components/alert_card.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/alert_card.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/nav_link.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/nav_link.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/components/service_card.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/components/service_card.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/lib.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/lib.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/main.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/types/config.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/types/config.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/types/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/types/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/types/service_event.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/types/service_event.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/types/service_type.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/types/service_type.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/views/alerts.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/alerts.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/analytics.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/analytics.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/dashboard.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/dashboard.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/dependencies.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/dependencies.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/not_found.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/not_found.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/views/services.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/views/services.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/style/main.css" beforeDir="false" afterPath="$PROJECT_DIR$/style/main.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tailwind.css" beforeDir="false" afterPath="$PROJECT_DIR$/tailwind.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tailwindcss" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -53,27 +101,28 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent">{
-  &quot;keyToString&quot;: {
-    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
-    &quot;RunOnceActivity.rust.reset.selective.auto.import&quot;: &quot;true&quot;,
-    &quot;git-widget-placeholder&quot;: &quot;curr&quot;,
-    &quot;last_opened_file_path&quot;: &quot;/Users/mahassan2001/project/other/health-check&quot;,
-    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
-    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
-    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
-    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
-    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
-    &quot;org.rust.cargo.project.model.PROJECT_DISCOVERY&quot;: &quot;true&quot;,
-    &quot;org.rust.cargo.project.model.impl.CargoExternalSystemProjectAware.subscribe.first.balloon&quot;: &quot;&quot;,
-    &quot;org.rust.first.attach.projects&quot;: &quot;true&quot;,
-    &quot;settings.editor.selected.configurable&quot;: &quot;language.rust.cargo.check&quot;,
-    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.rust.reset.selective.auto.import": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "git-widget-placeholder": "main",
+    "last_opened_file_path": "/Users/epitaph.04/Projects/health-monitor-leptos",
+    "node.js.detected.package.eslint": "true",
+    "node.js.detected.package.tslint": "true",
+    "node.js.selected.package.eslint": "(autodetect)",
+    "node.js.selected.package.tslint": "(autodetect)",
+    "nodejs_package_manager_path": "npm",
+    "org.rust.cargo.project.model.PROJECT_DISCOVERY": "true",
+    "org.rust.cargo.project.model.impl.CargoExternalSystemProjectAware.subscribe.first.balloon": "",
+    "org.rust.first.attach.projects": "true",
+    "settings.editor.selected.configurable": "language.rust.cargo.check",
+    "vue.rearranger.settings.migration": "true"
   }
-}</component>
+}]]></component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
       <recent name="$PROJECT_DIR$" />

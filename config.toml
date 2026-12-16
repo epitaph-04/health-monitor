@@ -1,34 +1,212 @@
+[oidc]
+enabled = true
+issuer_url = "http://keycloak:8080/realms/monitor"
+client_id = "monitor-dashboard"
+client_secret = "HAuf8JfbjKnzWRjgzVjfXcUmDPMxhx4Q"
+redirect_uri = "http://localhost:3000/auth/callback"
+post_logout_redirect = "http://localhost:3000"
+scopes = ["openid", "profile", "email", "offline_access"]
+
 [globalSettings]
+check_interval_seconds = 30
+timeout_seconds = 5
+failure_threshold = 3
+history_capacity = 100
+
+[metrics]
+enabled = true
+mode = "docker"                         # "kubernetes" | "docker" | "host"
+collection_interval_seconds = 30
+
+[metrics.docker]
+socket = "unix:///docker.sock"
+
+[metrics.kubernetes]
+namespace = "rxconnect"
+
+[storage]
+enabled = true
+path = "/app/data/history"
+flush_interval_seconds = 3600
+retention_days = 7
+
+# ============================================================================
+# Application Services (parse_health_json = true)
+# These services expose ASP.NET /health/ready with dependency entries.
+# The monitor parses the JSON to extract dependency health automatically.
+# ============================================================================
+
+[[services]]
+name = "main-api"
+type = "http"
+url = "http://main-api:8081/health/ready"
+group = "application"
+response_code = 200
+check_interval_seconds = 15
+timeout_seconds = 5
+parse_health_json = true
+headers = ["User-Agent: RxConnect-Monitor/1.0"]
+
+[[services]]
+name = "sales-service"
+id = "api-sales"
+type = "http"
+url = "http://api-sales:8084/health/ready"
+group = "application"
+response_code = 200
+check_interval_seconds = 15
+timeout_seconds = 5
+parse_health_json = true
+headers = ["User-Agent: RxConnect-Monitor/1.0"]
+
+[[services]]
+name = "identity-service"
+id = "identity-medi"
+type = "http"
+url = "http://identity:8082/health/ready"
+group = "application"
+response_code = 200
+check_interval_seconds = 15
+timeout_seconds = 5
+parse_health_json = true
+headers = ["User-Agent: RxConnect-Monitor/1.0"]
+
+[[services]]
+name = "portal-web"
+id = "mediconnect-portal"
+type = "http"
+url = "http://portal:8083/health/ready"
+group = "application"
+response_code = 200
+check_interval_seconds = 30
+timeout_seconds = 5
+parse_health_json = true
+headers = ["User-Agent: RxConnect-Monitor/1.0"]
+
+# ============================================================================
+# Infrastructure - Gateway & Auth
+# ============================================================================
+
+[[services]]
+name = "api-gateway"
+type = "http"
+url = "http://api-gateway:8085/__health"
+group = "gateway"
+response_code = 200
+check_interval_seconds = 15
+timeout_seconds = 5
+depends_on = ["main-api", "sales-service", "identity-service"]
+
+[[services]]
+name = "keycloak"
+type = "http"
+url = "http://keycloak:8080/health/ready"
+group = "auth"
+response_code = 200
+check_interval_seconds = 30
+timeout_seconds = 10
+depends_on = ["postgresql"]
+
+# ============================================================================
+# Infrastructure - Databases (standalone TCP checks)
+# ============================================================================
+
+[[services]]
+name = "mongodb"
+id = "mongo-medi"
+type = "tcp"
+url = "mongodb:27017"
+group = "database"
 check_interval_seconds = 15
 timeout_seconds = 5
 
 [[services]]
-name = "google"
+name = "postgresql"
+id = "keycloak-pgdb"
+type = "tcp"
+url = "postgres:5432"
+group = "database"
+check_interval_seconds = 30
+timeout_seconds = 5
+
+[[services]]
+name = "redis"
+id = "redis-medi"
+type = "tcp"
+url = "redis:6379"
+group = "database"
+check_interval_seconds = 15
+timeout_seconds = 3
+
+# ============================================================================
+# Infrastructure - Messaging (standalone checks)
+# ============================================================================
+
+[[services]]
+name = "rabbitmq"
+id = "rabbitmq-medi"
+type = "tcp"
+url = "rabbitmq:5672"
+group = "messaging"
+check_interval_seconds = 20
+timeout_seconds = 5
+
+# ============================================================================
+# Infrastructure - Observability
+# ============================================================================
+
+[[services]]
+name = "openobserve"
 type = "http"
-url = "https://google.com"
+url = "http://openobserve:5080/healthz"
+group = "observability"
 response_code = 200
 check_interval_seconds = 30
 timeout_seconds = 5
-headers = [
-    "User-Agent: Health-Check-Service"
-]
 
 [[services]]
-name = "facebook"
+name = "otel-collector"
 type = "http"
-url = "https://facebook.com"
+url = "http://otel-collector:13133/"
+group = "observability"
 response_code = 200
 check_interval_seconds = 30
-headers = [
-    "User-Agent: Health-Check-Service"
-]
+timeout_seconds = 5
+
+# ============================================================================
+# Infrastructure - Data Integration
+# ============================================================================
 
 [[services]]
-name = "whatsapp"
+name = "nifi"
+type = "tcp"
+url = "nifi:8443"
+group = "integration"
+check_interval_seconds = 60
+timeout_seconds = 10
+
+# ============================================================================
+# Infrastructure - Reverse Proxy
+# ============================================================================
+
+[[services]]
+name = "nginx-proxy"
+id = "nginx-proxy-manager"
 type = "http"
-url = "https://web.whatsapp.com"
-response_code = 200
+url = "http://nginx-proxy-manager:80"
+group = "proxy"
 check_interval_seconds = 30
-headers = [
-    "User-Agent: Health-Check-Service"
-]
+timeout_seconds = 5
+depends_on = ["api-gateway", "portal-web", "keycloak"]
+
+# ============================================================================
+# Webhook Notifications (optional)
+# ============================================================================
+
+# [[webhooks]]
+# enabled = true
+# url = "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+# method = "POST"
+# on_unhealthy = true
+# on_recovery = true
+# headers = ["Content-Type: application/json"]

@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub enum ServiceType {
     #[serde(rename = "http")]
     Http,
+    #[serde(rename = "tcp")]
+    Tcp,
     #[serde(rename = "db")]
     Db,
 }
@@ -13,6 +15,7 @@ impl Display for ServiceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ServiceType::Http => write!(f, "http"),
+            ServiceType::Tcp => write!(f, "tcp"),
             ServiceType::Db => write!(f, "db"),
         }
     }
